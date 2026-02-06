@@ -64,14 +64,32 @@ DAILY_RATE_FMT=$(printf "%.4f" "$DAILY_RATE")
 ORIG_COVERAGE_END=$(date -d "$ORIG_DATE +$((DAYS_IN_PERIOD - 1)) days" '+%b %-d')
 NEW_COVERAGE_END=$(date -d "$NEW_DATE +$((DAYS_IN_PERIOD - 1)) days" '+%b %-d')
 
-# Output
-echo "Old subscription:"
-echo "  Scheduled to renew on $ORIG_DATE_FMT for \$$MONTHLY_FEE (would cover $ORIG_DATE_FMT → $ORIG_COVERAGE_END)"
-echo
-echo "New subscription:"
-echo "  Paid on $NEW_DATE_FMT for \$$MONTHLY_FEE (covers $NEW_DATE_FMT → $NEW_COVERAGE_END)"
-echo
-echo "Overlap period: $NEW_DATE_FMT → $ORIG_DATE_FMT = $OVERLAP_DAYS days"
-echo "Billing period: $PERIOD_START → $PERIOD_END = $DAYS_IN_PERIOD days"
-echo "Daily rate: \$$DAILY_RATE_FMT/day"
-echo "Refund: $OVERLAP_DAYS × \$$DAILY_RATE_FMT = \$$REFUND"
+printOutput() {
+  # Initial output
+  echo "Old subscription:"
+  echo "  Scheduled to renew on $ORIG_DATE_FMT for \$$MONTHLY_FEE (would cover $ORIG_DATE_FMT -> $ORIG_COVERAGE_END)"
+  echo
+  echo "New subscription:"
+  echo "  Paid on $NEW_DATE_FMT for \$$MONTHLY_FEE (covers $NEW_DATE_FMT -> $NEW_COVERAGE_END)"
+  echo
+
+  # Define label lines
+  label1="Last paid billing period: $PERIOD_START -> $PERIOD_END"
+  label2="Overlap with new billing period: $NEW_DATE_FMT -> $ORIG_DATE_FMT"
+  label3="Prorated daily rate:"
+  label4="Refund: $OVERLAP_DAYS x $DAILY_RATE_FMT"
+
+  # Find max label width
+  maxlen=0
+  for label in "$label1" "$label2" "$label3" "$label4"; do
+    [[ ${#label} -gt $maxlen ]] && maxlen=${#label}
+  done
+
+  # Print aligned output
+  printf "%-${maxlen}s = %s days\n" "$label1" "$DAYS_IN_PERIOD"
+  printf "%-${maxlen}s = %s days\n" "$label2" "$OVERLAP_DAYS"
+  printf "%-${maxlen}s = \$%.4f/day\n" "$label3" "$DAILY_RATE"
+  printf "%-${maxlen}s = \$%.2f\n" "$label4" "$REFUND"
+}
+
+printOutput;
