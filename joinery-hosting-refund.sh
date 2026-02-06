@@ -10,8 +10,13 @@ usage() {
   echo
   echo "Example:"
   echo "  $0 74.45 4.10 3.25 2024"
-  exit 1
+  exit $1
 }
+
+# --help or -h support
+if [[ "$1" == "--help" || "$1" == "-h" ]]; then
+  usage 0
+fi
 
 MONTHLY_FEE="$1"
 ORIG_RAW="$2"
@@ -19,7 +24,7 @@ NEW_RAW="$3"
 YEAR="${4:-$(date +%Y)}"
 
 if [[ -z "$MONTHLY_FEE" || -z "$ORIG_RAW" || -z "$NEW_RAW" ]]; then
-  usage
+  usage 1
 fi
 
 # Parse original date
@@ -34,7 +39,7 @@ NEW_DAY=${NEW_RAW#*.}
 NEW_DATE="$YEAR-$(printf "%02d" "$NEW_MONTH")-$(printf "%02d" "$NEW_DAY")"
 NEW_DATE_FMT=$(date -d "$NEW_DATE" "+%b %-d")
 
-# Calculate billing period start and end (1 month before original date, up to day before original date)
+# Calculate billing period start and end (1 month before original date, to day before original date)
 PERIOD_START=$(date -d "$ORIG_DATE -1 month" +%F)
 PERIOD_END=$(date -d "$ORIG_DATE -1 day" +%F)
 
@@ -70,4 +75,3 @@ echo "Overlap period: $NEW_DATE_FMT → $ORIG_DATE_FMT = $OVERLAP_DAYS days"
 echo "Billing period: $PERIOD_START → $PERIOD_END = $DAYS_IN_PERIOD days"
 echo "Daily rate: \$$DAILY_RATE_FMT/day"
 echo "Refund: $OVERLAP_DAYS × \$$DAILY_RATE_FMT = \$$REFUND"
-
