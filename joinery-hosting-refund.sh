@@ -1,6 +1,17 @@
 #!/bin/bash
 
-# Usage: ./joinery-hosting-refund.sh [monthly_fee] [original_MM.DD] [new_MM.DD] [optional_year]
+usage() {
+  echo "Usage: $0 [monthly_fee] [original_MM.DD] [new_MM.DD] [optional_year]"
+  echo
+  echo "  monthly_fee        Example: 74.45"
+  echo "  original_MM.DD     Stripe's next billing date (e.g. 4.10 for April 10)"
+  echo "  new_MM.DD          New payment date (e.g. 3.25 for March 25)"
+  echo "  optional_year      Defaults to current year if omitted"
+  echo
+  echo "Example:"
+  echo "  $0 74.45 4.10 3.25 2024"
+  exit 1
+}
 
 MONTHLY_FEE="$1"
 ORIG_RAW="$2"
@@ -8,8 +19,7 @@ NEW_RAW="$3"
 YEAR="${4:-$(date +%Y)}"
 
 if [[ -z "$MONTHLY_FEE" || -z "$ORIG_RAW" || -z "$NEW_RAW" ]]; then
-  echo "Usage: $0 [monthly_fee] [original_MM.DD] [new_MM.DD] [optional_year]"
-  exit 1
+  usage
 fi
 
 # Parse original date
