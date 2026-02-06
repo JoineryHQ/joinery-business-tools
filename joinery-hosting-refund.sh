@@ -1,58 +1,63 @@
 #!/bin/bash
 
-# Usage: ./calculate-refund.sh [monthly_fee] [original_day] [new_day (optional)] [days_in_paid_month (optional)]
+# Usage: ./joinery-hosting-refund.sh [monthly_fee] [original_MM.DD] [new_MM.DD] [optional_year]
 
 MONTHLY_FEE="$1"
-ORIGINAL_DAY="$2"
-NEW_DAY="${3:-$(date +%-d)}"
-DAYS_IN_PAID_MONTH="$4"
+ORIG_RAW="$2"
+NEW_RAW="$3"
+YEAR="${4:-$(date +%Y)}"
 
-if [[ -z "$MONTHLY_FEE" || -z "$ORIGINAL_DAY" ]]; then
-  echo "Usage: $0 [monthly_fee] [original_day] [new_day (optional)] [days_in_paid_month (optional)]"
+if [[ -z "$MONTHLY_FEE" || -z "$ORIG_RAW" || -z "$NEW_RAW" ]]; then
+  echo "Usage: $0 [monthly_fee] [original_MM.DD] [new_MM.DD] [optional_year]"
   exit 1
 fi
 
-# If days in paid month not provided, assume prior month
-if [[ -z "$DAYS_IN_PAID_MONTH" ]]; then
-  PREV_MONTH=$(date -d "$(date +%Y-%m-15) -1 month" +%m)
-  YEAR=$(date -d "$(date +%Y-%m-15) -1 month" +%Y)
-  #DAYS_IN_PAID_MONTH=$(cal "$PREV_MONTH" "$YEAR" | awk 'NF {DAYS = $NF}; END {print DAYS}')
-  DAYS_IN_PAID_MONTH=$(date -d "$YEAR-$PREV_MONTH-01 +1 month -1 day" +%d)
-fi
+# Parse original date
+ORIG_MONTH=${ORIG_RAW%.*}
+ORIG_DAY=${ORIG_RAW#*.}
+ORIG_DATE="$YEAR-$(printf "%02d" "$ORIG_MONTH")-$(printf "%02d" "$ORIG_DAY")"
+ORIG_DATE_FMT=$(date -d "$ORIG_DATE" "+%b %-d")
 
-# Compute overlap days
-if (( ORIGINAL_DAY > NEW_DAY )); then
-  OVERLAP_DAYS=$(( ORIGINAL_DAY - NEW_DAY ))
-else
-  OVERLAP_DAYS=$(( DAYS_IN_PAID_MONTH - NEW_DAY + ORIGINAL_DAY ))
-fi
+# Parse new date
+NEW_MONTH=${NEW_RAW%.*}
+NEW_DAY=${NEW_RAW#*.}
+NEW_DATE="$YEAR-$(printf "%02d" "$NEW_MONTH")-$(printf "%02d" "$NEW_DAY")"
+NEW_DATE_FMT=$(date -d "$NEW_DATE" "+%b %-d")
+
+# Calculate billing period start and end (1 month before original date, up to day before original date)
+PERIOD_START=$(date -d "$ORIG_DATE -1 month" +%F)
+PERIOD_END=$(date -d "$ORIG_DATE -1 day" +%F)
+
+# Days in billing period = difference between PERIOD_START and PERIOD_END
+DAYS_IN_PERIOD=$(( ( $(date -d "$PERIOD_END" +%s) - $(date -d "$PERIOD_START" +%s) ) / 86400 + 1 ))
+
+# Overlap days = difference between ORIG_DATE and NEW_DATE
+OVERLAP_DAYS=$(( ( $(date -d "$ORIG_DATE" +%s) - $(date -d "$NEW_DATE" +%s) ) / 86400 ))
+
 if (( OVERLAP_DAYS <= 0 )); then
   echo "No overlap — no refund."
   exit 0
 fi
 
-if [[ "$ORIGINAL_DAY" -eq 1 ]]; then
-  LAST_DAY=$DAYS_IN_PAID_MONTH
-  echo "LAST_DAY=DAYS_IN_PAID_MONTH: $DAYS_IN_PAID_MONTH";
-else
-  LAST_DAY=$((ORIGINAL_DAY - 1))
-  echo "LAST_DAY=((ORIGINAL_DAY: $ORIGINAL_DAY - 1))";
-fi
+# Calculate daily rate and refund
+DAILY_RATE=$(echo "$MONTHLY_FEE / $DAYS_IN_PERIOD" | bc -l)
+REFUND_RAW=$(echo "$DAILY_RATE * $OVERLAP_DAYS" | bc -l)
+REFUND=$(printf "%.2f" "$REFUND_RAW")
+DAILY_RATE_FMT=$(printf "%.4f" "$DAILY_RATE")
 
-# Calculate daily rate
-DAILY_RATE=$(echo "scale=4; $MONTHLY_FEE / $DAYS_IN_PAID_MONTH" | bc)
-
-# Calculate refund
-#REFUND=$(echo "scale=2; $DAILY_RATE * $OVERLAP_DAYS" | bc)
-REFUND=$(echo "$DAILY_RATE * $OVERLAP_DAYS" | bc | awk '{printf "%.2f", $1}')
+# Calculate coverage end dates
+ORIG_COVERAGE_END=$(date -d "$ORIG_DATE +$((DAYS_IN_PERIOD - 1)) days" '+%b %-d')
+NEW_COVERAGE_END=$(date -d "$NEW_DATE +$((DAYS_IN_PERIOD - 1)) days" '+%b %-d')
 
 # Output
 echo "Old subscription:"
-echo "  Paid on day $ORIGINAL_DAY for \$$MONTHLY_FEE (covers day $ORIGINAL_DAY → day $LAST_DAY)"
+echo "  Scheduled to renew on $ORIG_DATE_FMT for \$$MONTHLY_FEE (would cover $ORIG_DATE_FMT → $ORIG_COVERAGE_END)"
 echo
 echo "New subscription:"
-echo "  Paid on day $NEW_DAY for \$$MONTHLY_FEE"
+echo "  Paid on $NEW_DATE_FMT for \$$MONTHLY_FEE (covers $NEW_DATE_FMT → $NEW_COVERAGE_END)"
 echo
-echo "Overlap period: day $NEW_DAY → day $LAST_DAY = $OVERLAP_DAYS days"
-echo "Daily rate: \$$DAILY_RATE/day (based on $DAYS_IN_PAID_MONTH days)"
-echo "Refund: $OVERLAP_DAYS × \$$DAILY_RATE = \$$REFUND"
+echo "Overlap period: $NEW_DATE_FMT → $ORIG_DATE_FMT = $OVERLAP_DAYS days"
+echo "Billing period: $PERIOD_START → $PERIOD_END = $DAYS_IN_PERIOD days"
+echo "Daily rate: \$$DAILY_RATE_FMT/day"
+echo "Refund: $OVERLAP_DAYS × \$$DAILY_RATE_FMT = \$$REFUND"
+
